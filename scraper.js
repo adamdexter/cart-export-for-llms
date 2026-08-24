@@ -1,8 +1,9 @@
 /* Cart Export for LLMs — page scraper.
  * Injected into the cart tab by popup.js. The final expression is returned
  * to the popup as the InjectionResult, so this file ends with an IIFE.
+ * Dispatches on hostname: Albertsons-platform stores vs Amazon.
  *
- * Selector notes (validated against safeway.com/erums/cart, Aug 2026):
+ * Albertsons selector notes (validated against safeway.com/erums/cart, Aug 2026):
  *   app-cart-item                    one node per line item
  *   a.product-name                   "Kodiak ... Waffles Box - 13.4 Oz"
  *   .valign.form-control             "2 - click to specify a quantity"
@@ -11,11 +12,35 @@
  *   span.guest-cart-basePrice        "$5.99 ea" current unit price
  *   .price-div s                     "$6.99 ea" struck-through regular price
  *   .price-div small.d-block         "approx" / "approx*"  sold by weight
+ *
+ * Amazon cart notes (validated against amazon.com/gp/cart/view.html, Aug 2026):
+ *   div[data-itemtype="active"]      one node per ACTIVE line item; saved-for-
+ *                                    later items are data-itemtype="saved" and
+ *                                    must not be exported
+ *   data-asin / data-quantity / data-price   machine-readable attributes on the
+ *                                    item node; data-price is the UNIT price —
+ *                                    the row never renders a line total, so
+ *                                    line_total is unit x quantity
+ *   .sc-grid-item-product-title      clean title (no "Opens in a new tab")
+ *   .a-price .a-offscreen            rendered unit price, fallback for data-price
+ *   .sc-product-variation            "Size: 13", "Color: White" list items
+ *
+ * Amazon product page notes (same date):
+ *   #productTitle                             title
+ *   #corePrice_feature_div .a-price .a-offscreen   buy-box price (also try
+ *     #corePriceDisplay_desktop_feature_div and #apex_desktop variants)
+ *   .a-price.a-text-price .a-offscreen        struck-through list price
+ *   #ASIN (input value)                       ASIN; else parse /dp/ or
+ *                                             /gp/product/ from the URL
+ *   #variation_*_name .selection              chosen size/color/style
+ *   #wayfinding-breadcrumbs_feature_div li a  REAL department breadcrumbs —
+ *                                             the one page where category is
+ *                                             store data, not a guess
  */
 (function () {
   "use strict";
 
-  var VERSION = "1.0.1";
+  var VERSION = "1.1.0";
 
   function clean(s) {
     return String(s == null ? "" : s).replace(/\s+/g, " ").trim();
@@ -140,6 +165,7 @@
         name: fullName,
         product: parts.product,
         size: parts.size,
+        asin: null,
         quantity: q.quantity,
         quantity_unit: q.quantity_unit,
         unit_price: unitPrice,
@@ -183,7 +209,7 @@
         if (name) {
           var p = splitSize(name);
           items.push({
-            name: name, product: p.product, size: p.size,
+            name: name, product: p.product, size: p.size, asin: null,
             quantity: qty.quantity, quantity_unit: qty.quantity_unit,
             unit_price: total != null && qty.quantity ? round2(total / qty.quantity) : null,
             line_total: total, regular_unit_price: null, on_sale: false, savings: 0,
@@ -196,15 +222,143 @@
     return items.length ? items : null;
   }
 
+  // ---- Amazon cart ---------------------------------------------------------
+  // Active items carry data-asin / data-quantity / data-price. data-price is
+  // the UNIT price — Amazon never renders a per-row line total, so we compute
+  // it. Saved-for-later items are data-itemtype="saved" and are excluded.
+  function extractAmazonCart() {
+    var nodes = document.querySelectorAll('div[data-itemtype="active"]');
+    if (!nodes.length) return null;
+
+    var items = [];
+    Array.prototype.forEach.call(nodes, function (el) {
+      var g = function (sel) {
+        var n = el.querySelector(sel);
+        return n ? clean(n.textContent) : "";
+      };
+
+      var fullName = g(".sc-grid-item-product-title") ||
+        g(".sc-product-title").replace(/Opens in a new tab$/i, "").trim();
+      if (!fullName) return;
+
+      var qty = parseFloat(el.getAttribute("data-quantity"));
+      if (isNaN(qty) || qty <= 0) qty = 1;
+      var unit = parseFloat(el.getAttribute("data-price"));
+      if (isNaN(unit)) unit = money(g(".a-price .a-offscreen"));
+
+      var variations = [];
+      Array.prototype.forEach.call(el.querySelectorAll(".sc-product-variation"), function (v) {
+        variations.push(clean(v.textContent));
+      });
+      var parts = splitSize(fullName);
+
+      items.push({
+        name: fullName,
+        product: parts.product,
+        size: variations.length ? variations.join(", ") : parts.size,
+        asin: el.getAttribute("data-asin") || null,
+        quantity: qty,
+        quantity_unit: "count",
+        unit_price: unit,
+        line_total: unit != null ? round2(unit * qty) : null,
+        regular_unit_price: unit,
+        on_sale: false,
+        savings: 0,
+        sold_by_weight: false,
+        listed_unit_price: null,
+        listed_unit: "",
+        category: guessCategory(fullName)
+      });
+    });
+
+    return items.length ? items : null;
+  }
+
+  // ---- Amazon product page -------------------------------------------------
+  // A single-item "cart": the open product with its chosen quantity/variant.
+  // Breadcrumbs are the one place category is real store data, not a guess.
+  function extractAmazonProduct() {
+    var titleEl = document.querySelector("#productTitle");
+    if (!titleEl) return null;
+
+    var g = function (sel) {
+      var n = document.querySelector(sel);
+      return n ? clean(n.textContent) : "";
+    };
+
+    var fullName = clean(titleEl.textContent);
+    var price = money(g("#corePrice_feature_div .a-price .a-offscreen"));
+    if (price == null) price = money(g("#corePriceDisplay_desktop_feature_div .a-price .a-offscreen"));
+    if (price == null) price = money(g("#apex_desktop .a-price .a-offscreen"));
+    var strike = money(g("#corePrice_feature_div .a-price.a-text-price .a-offscreen"));
+    if (strike == null) strike = money(g("#corePriceDisplay_desktop_feature_div .a-price.a-text-price .a-offscreen"));
+    if (strike == null) strike = money(g(".basisPrice .a-offscreen"));
+
+    var qEl = document.querySelector("#quantity");
+    var qty = qEl && qEl.value ? parseFloat(qEl.value) : 1;
+    if (isNaN(qty) || qty <= 0) qty = 1;
+
+    var asinEl = document.querySelector("#ASIN");
+    var asin = asinEl && asinEl.value ? asinEl.value
+      : (location.pathname.match(/\/(?:dp|gp\/product)\/([A-Z0-9]{10})/) || [null, null])[1];
+
+    var variations = [];
+    var dims = ["size_name", "color_name", "style_name", "pattern_name"];
+    for (var i = 0; i < dims.length; i++) {
+      var v = g("#variation_" + dims[i] + " .selection");
+      if (v) {
+        var label = dims[i].replace("_name", "");
+        variations.push(label.charAt(0).toUpperCase() + label.slice(1) + ": " + v);
+      }
+    }
+
+    var crumbs = document.querySelectorAll("#wayfinding-breadcrumbs_feature_div li a");
+    var category = crumbs.length
+      ? clean(crumbs[crumbs.length - 1].textContent)
+      : guessCategory(fullName);
+
+    var parts = splitSize(fullName);
+    var onSale = strike != null && price != null && strike > price;
+
+    return [{
+      name: fullName,
+      product: parts.product,
+      size: variations.length ? variations.join(", ") : parts.size,
+      asin: asin || null,
+      quantity: qty,
+      quantity_unit: "count",
+      unit_price: price,
+      line_total: price != null ? round2(price * qty) : null,
+      regular_unit_price: strike != null ? strike : price,
+      on_sale: onSale,
+      savings: onSale ? round2((strike - price) * qty) : 0,
+      sold_by_weight: false,
+      listed_unit_price: null,
+      listed_unit: "",
+      category: category
+    }];
+  }
+
   // ---- assemble ------------------------------------------------------------
+  var isAmazon = /(^|\.)amazon\.com$/i.test(location.hostname);
   var mode = "dom";
-  var items = extractFromDom();
-  if (!items) { items = extractFromText(); mode = "text-fallback"; }
+  var pageType = "cart";
+  var items;
+  if (isAmazon) {
+    items = extractAmazonCart();
+    if (!items) {
+      items = extractAmazonProduct();
+      if (items) pageType = "product";
+    }
+  } else {
+    items = extractFromDom();
+    if (!items) { items = extractFromText(); mode = "text-fallback"; }
+  }
   if (!items) {
     return {
       ok: false,
       error:
-        "No cart items found on this page. Open your cart (Safeway → Cart) and make sure the items have finished loading, then try again.",
+        "No cart items found on this page. Open your cart (or an Amazon product page) and make sure it has finished loading, then try again.",
       url: location.href
     };
   }
@@ -223,6 +377,7 @@
     ok: true,
     scraper_version: VERSION,
     mode: mode,
+    page_type: pageType,
     store: location.hostname.replace(/^www\./, ""),
     url: location.origin + location.pathname,
     exported_at: new Date().toISOString(),

@@ -69,6 +69,56 @@ function fakePage(fixture, opts) {
   };
 }
 
+/** Fake Amazon cart item: supports attributes, single text nodes, and lists.
+ * spec: { attrs: {"data-asin": ...}, text: {sel: value}, lists: {sel: [values]} } */
+function fakeAmazonItem(spec) {
+  return {
+    getAttribute: (a) => (spec.attrs && spec.attrs[a] != null ? spec.attrs[a] : null),
+    querySelector: (s) => (spec.text && spec.text[s] != null ? { textContent: spec.text[s] } : null),
+    querySelectorAll: (s) => (spec.lists && spec.lists[s] ? spec.lists[s].map((v) => ({ textContent: v })) : [])
+  };
+}
+
+const AMAZON_LOCATION = (pathname) => ({
+  href: "https://www.amazon.com" + pathname,
+  hostname: "www.amazon.com",
+  origin: "https://www.amazon.com",
+  pathname
+});
+
+/** Build an Amazon cart page from a fixture's cart.items. */
+function fakeAmazonCartPage(fixture) {
+  const nodes = fixture.cart.items.map(fakeAmazonItem);
+  return {
+    document: {
+      querySelectorAll: (s) => (s === 'div[data-itemtype="active"]' ? nodes : []),
+      querySelector: () => null,
+      body: { innerText: "" }
+    },
+    location: AMAZON_LOCATION("/gp/cart/view.html")
+  };
+}
+
+/** Build an Amazon product page from one of a fixture's products.
+ * spec: { text: {sel: textContent}, values: {sel: value}, breadcrumbs: [..], pathname } */
+function fakeAmazonProductPage(spec) {
+  return {
+    document: {
+      querySelector: (s) => {
+        if (spec.values && spec.values[s] != null) return { value: spec.values[s] };
+        if (spec.text && spec.text[s] != null) return { textContent: spec.text[s] };
+        return null;
+      },
+      querySelectorAll: (s) =>
+        (s === "#wayfinding-breadcrumbs_feature_div li a"
+          ? (spec.breadcrumbs || []).map((v) => ({ textContent: v }))
+          : []),
+      body: { innerText: "" }
+    },
+    location: AMAZON_LOCATION(spec.pathname || "/gp/cart/view.html")
+  };
+}
+
 /** Run the shipped scraper.js against a context; returns its payload. */
 function runScraper(ctx) {
   return vm.runInNewContext(read("scraper.js"), ctx);
@@ -90,5 +140,6 @@ function loadFixture(name) {
   return JSON.parse(read(path.join("tests", "fixtures", name)));
 }
 
-module.exports = { check, eq, report, fakeItem, fakePage, runScraper, extract, loadFixture, read,
+module.exports = { check, eq, report, fakeItem, fakePage, fakeAmazonItem, fakeAmazonCartPage,
+  fakeAmazonProductPage, runScraper, extract, loadFixture, read,
   get passed() { return passed; }, failures };

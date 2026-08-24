@@ -1,7 +1,8 @@
 # Cart Export for LLMs
 
-Exports a Safeway (or Albertsons-family) shopping cart as **JSON**, **Markdown**, or **CSV**,
-shaped for pasting into Claude or handing to another agent.
+Exports a Safeway (or Albertsons-family) shopping cart, an Amazon cart, or a single
+Amazon product page as **JSON**, **Markdown**, or **CSV**, shaped for pasting into
+Claude or handing to another agent.
 
 ## Install (unpacked)
 
@@ -42,23 +43,29 @@ notes" on, the file starts with `#` comment lines — pass `comment='#'` to
 
 ## Supported stores
 
-All Albertsons-platform sites, which share the same cart app: Safeway, Albertsons, Vons,
-Jewel-Osco, ACME, Shaw's, Randalls, Tom Thumb, Star Market, Pavilions.
+- All Albertsons-platform sites, which share the same cart app: Safeway, Albertsons, Vons,
+  Jewel-Osco, ACME, Shaw's, Randalls, Tom Thumb, Star Market, Pavilions.
+- Amazon: the cart page (`amazon.com/gp/cart/view.html`) and any product page. On a
+  product page the export is a single-item "cart" for the open product — handy for
+  handing one listing to an agent for comparison or a price check.
 
 ## Fields
 
 | Field | Notes |
 | --- | --- |
-| `product`, `size` | Split from the store's single title string |
+| `product`, `size` | Split from the store's single title string; on Amazon, `size` holds the chosen variations (`Size: 13, Color: White`) |
+| `asin` | Amazon's stable product ID — use it to match items across exports. `null` for Albertsons stores |
 | `quantity`, `quantity_unit` | `count` or `lb` |
 | `unit_price` | Derived from the line total — the one number the store always renders correctly. Rounded to the cent, so `quantity × unit_price` can differ from `line_total` by a cent; `line_total` is authoritative |
 | `line_total` | As shown |
 | `regular_unit_price`, `on_sale`, `savings` | From the struck-through price, when present |
 | `sold_by_weight` | `yes` = priced at actual weight, so the total is an estimate |
 | `listed_unit_price`, `listed_unit` | Verbatim from the page — **unreliable**, see below |
-| `category` | Heuristic guess by this extension, not store data |
+| `category` | Heuristic guess by this extension, not store data — except on Amazon product pages, where it's the store's own breadcrumb department |
 
-### Two known store-side quirks this handles
+### Store-side quirks this handles
+
+Safeway/Albertsons:
 
 - **"per OUNCE" is often the package price.** Safeway prints `($5.99 / OUNCE)` on a
   13.4 oz box that costs $5.99 total. The raw value is preserved in `listed_unit_price`
@@ -66,11 +73,22 @@ Jewel-Osco, ACME, Shaw's, Randalls, Tom Thumb, Star Market, Pavilions.
 - **`basePrice` shows the *original* price on qty-1 sale items.** Reading it directly
   would overstate what you're paying, so it is deliberately not trusted.
 
-## If Safeway changes their markup
+Amazon:
 
-The scraper tries CSS selectors first (`app-cart-item` and friends, documented at the top of
-`scraper.js`), then falls back to parsing rendered text. If the fallback runs, the popup
-says so and the export will be coarser — name, quantity, and line total only.
+- **The per-row price is the unit price, not a line total.** A quantity-2 row still
+  shows `$139.99`; Amazon never renders a per-row total, so `line_total` is computed
+  as `unit_price × quantity` (verified against the cart's own subtotal).
+- **Saved-for-later items are excluded.** Only `data-itemtype="active"` rows are
+  exported — the "Saved for later" list below the cart never leaks into an export.
+- **Amazon's "Subtotal (3 items)" counts units, not line items.** The export reports
+  both: `item_count` (lines) and `total_units`.
+
+## If a store changes their markup
+
+The scraper tries CSS selectors first (`app-cart-item` for Albertsons,
+`div[data-itemtype="active"]` for Amazon — all documented at the top of `scraper.js`).
+On Albertsons sites it then falls back to parsing rendered text; if the fallback runs,
+the popup says so and the export will be coarser — name, quantity, and line total only.
 
 To re-point the selectors, open a cart page, run the snippets in the comment block at the
 top of `scraper.js` in DevTools, and update the constants.
@@ -78,7 +96,7 @@ top of `scraper.js` in DevTools, and update the constants.
 ## Development
 
 ```bash
-npm test            # 275 assertions, 4 suites, no dependencies, no browser needed
+npm test            # 322 assertions, 5 suites, no dependencies, no browser needed
 npm run package     # build the loadable zip
 ```
 

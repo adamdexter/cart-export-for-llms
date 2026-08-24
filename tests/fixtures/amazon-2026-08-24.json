@@ -1,0 +1,54 @@
+{
+  "_comment": "Captured from a live amazon.com session on 2026-08-24. cart.items: attrs are the data-* attributes on each div[data-itemtype=\"active\"] node; text/lists are textContent of the named selectors inside it. Saved-for-later items (data-itemtype=\"saved\") are deliberately absent — the scraper must never export them. products: one entry per product page; values are input .value properties (#ASIN, #quantity), breadcrumbs is #wayfinding-breadcrumbs_feature_div li a in order. To re-capture, run the survey snippets in CLAUDE.md's Amazon section against a live cart/product page. Keep captures to product names and prices — no address, order number, or payment detail.",
+  "source": "https://www.amazon.com/gp/cart/view.html",
+  "captured_at": "2026-08-24",
+  "cart": {
+    "items": [
+      {
+        "attrs": { "data-asin": "B0BYTZWX7C", "data-quantity": "1", "data-price": "459.99", "data-itemtype": "active" },
+        "text": {
+          ".sc-grid-item-product-title": "MDD (MD16TSATA25672NAS) 16TB 7200RPM 256MB Cache SATA 6.0Gb/s 3.5-inch NAS Hard Drive - 5 Years Warranty (Renewed)",
+          ".a-price .a-offscreen": "$459.99",
+          ".sc-product-availability": "Only 3 left in stock - order soon."
+        },
+        "lists": { ".sc-product-variation": [] }
+      },
+      {
+        "attrs": { "data-asin": "B0DC5M41MK", "data-quantity": "2", "data-price": "139.99", "data-itemtype": "active" },
+        "text": {
+          ".sc-grid-item-product-title": "Xero Shoes Men's Dillon Leather Barefoot Classic Sneaker, White, 13",
+          ".a-price .a-offscreen": "$139.99",
+          ".sc-product-availability": "In Stock"
+        },
+        "lists": { ".sc-product-variation": ["Size: 13", "Color: White"] }
+      }
+    ],
+    "expected": { "item_count": 2, "subtotal": 739.97, "total_units": 3, "subtotal_label": "Subtotal (3 items):" }
+  },
+  "products": [
+    {
+      "text": {
+        "#productTitle": "Xero Shoes Men's Dillon Leather Barefoot Classic Sneaker",
+        "#corePrice_feature_div .a-price .a-offscreen": "$139.99",
+        "#variation_size_name .selection": "13",
+        "#variation_color_name .selection": "White",
+        "#availability": "In Stock"
+      },
+      "values": { "#ASIN": "B0DC5M41MK", "#quantity": "1" },
+      "breadcrumbs": ["Clothing, Shoes & Jewelry", "Men", "Shoes", "Fashion Sneakers"],
+      "pathname": "/gp/product/B0DC5M41MK",
+      "expected": { "price": 139.99, "category": "Fashion Sneakers", "size": "Size: 13, Color: White" }
+    },
+    {
+      "text": {
+        "#productTitle": "MDD (MD16TSATA25672NAS) 16TB 7200RPM 256MB Cache SATA 6.0Gb/s 3.5-inch NAS Hard Drive - 5 Years Warranty (Renewed)",
+        "#corePrice_feature_div .a-price .a-offscreen": "$459.99",
+        "#availability": "In Stock"
+      },
+      "values": { "#ASIN": "B0BYTZWX7C", "#quantity": "1" },
+      "breadcrumbs": ["Electronics", "Computers & Accessories", "Data Storage", "Internal Hard Drives"],
+      "pathname": "/gp/product/B0BYTZWX7C",
+      "expected": { "price": 459.99, "category": "Internal Hard Drives" }
+    }
+  ]
+}

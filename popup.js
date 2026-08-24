@@ -17,12 +17,12 @@ var NOTES = [
   "Prices and availability were captured at export time and may change.",
   'Rows with sold_by_weight = yes are priced by actual weight at fulfillment, so their totals are estimates.',
   "listed_unit_price/listed_unit are copied verbatim from the store page. The store labels package prices as \"per OUNCE\" on many packaged goods, so treat listed_unit as unreliable and prefer unit_price.",
-  "category is a heuristic guess made by the exporter, not store data.",
+  "category is a heuristic guess made by the exporter, not store data — except on Amazon product pages, where it is the store's own breadcrumb department.",
   "unit_price is derived from line_total / quantity and rounded to the cent, so quantity * unit_price may differ from line_total by a cent. line_total is the authoritative number."
 ];
 
 var COLUMNS = [
-  "product", "size", "quantity", "quantity_unit", "unit_price",
+  "product", "size", "asin", "quantity", "quantity_unit", "unit_price",
   "line_total", "regular_unit_price", "on_sale", "savings",
   "sold_by_weight", "listed_unit_price", "listed_unit", "category"
 ];
@@ -51,7 +51,7 @@ function toCsv(c, withNotes) {
 
 function toMarkdown(c, withNotes) {
   var out = [];
-  out.push("# Grocery cart — " + c.store);
+  out.push("# " + (c.page_type === "product" ? "Product" : "Cart") + " — " + c.store);
   out.push("");
   out.push("- **Exported:** " + new Date(c.exported_at).toLocaleString());
   out.push("- **Line items:** " + c.item_count + " (" + c.total_units + " total units)");
@@ -102,6 +102,7 @@ function toMarkdown(c, withNotes) {
 function toJson(c, withNotes) {
   var payload = {
     source: c.store,
+    page_type: c.page_type,
     url: c.url,
     exported_at: c.exported_at,
     scraper_version: c.scraper_version,
@@ -168,9 +169,10 @@ $("download").addEventListener("click", function () {
   var mime = format === "json" ? "application/json"
            : format === "csv" ? "text/csv" : "text/markdown";
   var stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
+  var kind = cart.page_type === "product" ? "product-" : "cart-";
   var url = URL.createObjectURL(new Blob([text], { type: mime + ";charset=utf-8" }));
   chrome.downloads.download(
-    { url: url, filename: "cart-" + cart.store.split(".")[0] + "-" + stamp + "." + ext, saveAs: false },
+    { url: url, filename: kind + cart.store.split(".")[0] + "-" + stamp + "." + ext, saveAs: false },
     function () {
       setTimeout(function () { URL.revokeObjectURL(url); }, 20000);
       say("Saved to Downloads.");
@@ -181,8 +183,8 @@ $("download").addEventListener("click", function () {
 // --------------------------------------------------------------------- boot
 chrome.tabs.query({ active: true, currentWindow: true }, function (tabs) {
   var tab = tabs[0];
-  if (!tab || !/^https:\/\/www\.(safeway|albertsons|vons|jewelosco|acmemarkets|shaws|randalls|tomthumb|starmarket|pavilions)\.com\//.test(tab.url || "")) {
-    $("summary").textContent = "Open your grocery cart page first, then click this button again.";
+  if (!tab || !/^https:\/\/www\.(safeway|albertsons|vons|jewelosco|acmemarkets|shaws|randalls|tomthumb|starmarket|pavilions|amazon)\.com\//.test(tab.url || "")) {
+    $("summary").textContent = "Open your cart (or an Amazon product page) first, then click this button again.";
     say("Not a supported store page.", true);
     return;
   }
