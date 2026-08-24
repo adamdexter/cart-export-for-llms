@@ -1,0 +1,236 @@
+/* Cart Export for LLMs — page scraper.
+ * Injected into the cart tab by popup.js. The final expression is returned
+ * to the popup as the InjectionResult, so this file ends with an IIFE.
+ *
+ * Selector notes (validated against safeway.com/erums/cart, Aug 2026):
+ *   app-cart-item                    one node per line item
+ *   a.product-name                   "Kodiak ... Waffles Box - 13.4 Oz"
+ *   .valign.form-control             "2 - click to specify a quantity"
+ *   .small.text-muted                "($5.99 per OUNCE)($5.99 / OUNCE)"
+ *   b.guest-cart-item-totalPrice     "$11.98"   line total
+ *   span.guest-cart-basePrice        "$5.99 ea" current unit price
+ *   .price-div s                     "$6.99 ea" struck-through regular price
+ *   .price-div small.d-block         "approx" / "approx*"  sold by weight
+ */
+(function () {
+  "use strict";
+
+  var VERSION = "1.0.0";
+
+  function clean(s) {
+    return String(s == null ? "" : s).replace(/\s+/g, " ").trim();
+  }
+
+  function money(s) {
+    var m = clean(s).match(/-?\$?\s*(\d+(?:\.\d+)?)/);
+    return m ? parseFloat(m[1]) : null;
+  }
+
+  function round2(n) {
+    return n == null ? null : Math.round(n * 100) / 100;
+  }
+
+  // ---- name / size ---------------------------------------------------------
+  // "Kodiak Buttermilk & Vanilla Power Waffles Box - 13.4 Oz"
+  //   -> product "Kodiak Buttermilk & Vanilla Power Waffles Box", size "13.4 Oz"
+  function splitSize(fullName) {
+    var m = fullName.match(
+      /^(.*?)[\s-]+[-–]\s*((?:\d+(?:\.\d+)?|approx\.?)\s*(?:oz|ounce|lb|lbs|pound|ct|count|pk|pack|gal|qt|pt|fl\s*oz|ml|l|g|kg|each|bunch|dozen)\b.*)$/i
+    );
+    if (m) return { product: clean(m[1]), size: clean(m[2]) };
+    // trailing size with no dash: "Green Onions 1 Bunch", "Brami ... 12 Oz"
+    var m2 = fullName.match(
+      /^(.*?)\s+(\d+(?:\.\d+)?\s*(?:oz|ounce|lb|lbs|ct|count|bunch|dozen|pack|pk)\b\.?)$/i
+    );
+    if (m2) return { product: clean(m2[1]), size: clean(m2[2]) };
+    return { product: fullName, size: "" };
+  }
+
+  // ---- quantity ------------------------------------------------------------
+  // "2"  |  "0.5 LB0.5 lb"  |  "3"
+  function parseQty(raw) {
+    var t = clean(raw).replace(/-?\s*click to specify a quantity/gi, "").trim();
+    var num = t.match(/(\d+(?:\.\d+)?)/);
+    var qty = num ? parseFloat(num[1]) : 1;
+    var byWeight = /\b(lb|lbs|pound|oz|kg)\b/i.test(t);
+    var unit = byWeight ? (t.match(/\b(lb|lbs|pound|kg|oz)\b/i) || [, "lb"])[1].toLowerCase() : "count";
+    return { quantity: qty, quantity_unit: unit === "lbs" || unit === "pound" ? "lb" : unit };
+  }
+
+  // ---- listed unit price ---------------------------------------------------
+  // "($5.99 per OUNCE)($5.99 / OUNCE)" -> { price: 5.99, unit: "OUNCE" }
+  // NOTE: for packaged goods Safeway labels the *package* price as "per OUNCE".
+  // We surface it verbatim as listed_* and never treat it as a true unit rate.
+  function parseListed(raw) {
+    var t = clean(raw);
+    var m = t.match(/\$\s*(\d+(?:\.\d+)?)\s*\/\s*([A-Za-z .]+?)\)/);
+    if (!m) m = t.match(/\$\s*(\d+(?:\.\d+)?)\s*per\s+([A-Za-z .]+?)\)/i);
+    return m
+      ? { price: parseFloat(m[1]), unit: clean(m[2]).toUpperCase() }
+      : { price: null, unit: "" };
+  }
+
+  // ---- heuristic category --------------------------------------------------
+  // Ordered most-specific first: a jar of orange marmalade must land in Pantry
+  // before the Produce rule sees the word "orange". Stems use \\w* so that
+  // "blueberr" matches "blueberries" and "carrot" matches "carrots".
+  var CATEGORY_RULES = [
+    ["Household", /\b(?:paper towel|toilet|detergent|soap|cleaner|bleach|trash bag|aluminum foil|plastic wrap|sponge|napkin|tissue)\w*/i],
+    ["Beverages", /\b(?:sparkling water|soda|juice|coffee|espresso|tea|seltzer|kombucha|beer|wine|cider|cola|lemonade)\w*/i],
+    ["Frozen",    /\b(?:frozen|waffle|ice cream|popsicle|pizza)\w*/i],
+    ["Bakery",    /\b(?:bread|bagel|tortilla|muffin|croissant|baguette|sourdough|pita|naan|brioche|pastry|cake)\w*/i],
+    ["Dairy",     /\b(?:milk|cream|butter|cheese|yogurt|yoghurt|egg|kefir|ghee|mozzarella|cheddar|parmesan|feta|half.and.half|sour cream|cottage)\w*/i],
+    ["Meat",      /\b(?:chicken|beef|pork|turkey|lamb|bacon|sausage|steak|brisket|tenderloin|salmon|tuna|shrimp|cod|tilapia|halibut|seafood|scallop|crab|ground (?:beef|chicken|turkey|pork))\w*/i],
+    ["Pantry",    /\b(?:pasta|macaroni|spaghetti|rice|quinoa|couscous|lentil|flour|sugar|salt|olive oil|vinegar|sauce|marinara|salsa|soup|broth|stock|cereal|oatmeal|granola|honey|syrup|jam|jelly|marmalade|spice|seasoning|canned|crushed tomato|tomato paste|cracker|peanut butter|almond butter)\w*/i],
+    ["Produce",   /\b(?:avocado|banana|apple|orange|lemon|lime|berry|berries|blueberr|blackberr|strawberr|raspberr|grape|melon|kale|spinach|lettuce|romaine|arugula|broccoli|cauliflower|carrot|celery|cucumber|zucchini|squash|pepper|onion|shallot|garlic|potato|tomato|mushroom|cilantro|parsley|basil|mint|dill|sprout|green bean|asparagus|cabbage|ginger|scallion|leek|radish|beet|peach|pear|plum|mango|pineapple|cherr|produce|organic greens)\w*/i],
+    ["Pantry",    /\b(?:bean|nut|almond|cashew|walnut|pecan|oat|chip|snack|bar|oil)\w*/i]
+  ];
+
+  function guessCategory(name) {
+    for (var i = 0; i < CATEGORY_RULES.length; i++) {
+      if (CATEGORY_RULES[i][1].test(name)) return CATEGORY_RULES[i][0];
+    }
+    return "Other";
+  }
+
+  // ---- primary DOM extraction ---------------------------------------------
+  function extractFromDom() {
+    var nodes = document.querySelectorAll("app-cart-item");
+    if (!nodes.length) nodes = document.querySelectorAll(".cart-item-border");
+    if (!nodes.length) return null;
+
+    var items = [];
+    Array.prototype.forEach.call(nodes, function (el) {
+      var g = function (sel) {
+        var n = el.querySelector(sel);
+        return n ? clean(n.textContent) : "";
+      };
+
+      var fullName = g("a.product-name") || g(".product-name") || g(".item-name");
+      if (!fullName) return;
+
+      var q = parseQty(g(".valign.form-control"));
+      var listed = parseListed(g(".small.text-muted"));
+      var lineTotal = money(g(".guest-cart-item-totalPrice"));
+      var strike = money(g(".price-div s"));
+      var base = money(g(".guest-cart-basePrice"));
+      var approx = /approx/i.test(g(".price-div small.d-block"));
+      var parts = splitSize(fullName);
+
+      // Effective unit price: derive from the line total, which is the one
+      // number Safeway always renders correctly. basePrice is unreliable —
+      // on qty-1 sale items it shows the ORIGINAL price, not the sale price.
+      var unitPrice;
+      if (q.quantity_unit !== "count" && listed.price != null) {
+        unitPrice = listed.price; // true per-lb rate for weighted items
+      } else if (lineTotal != null && q.quantity > 0) {
+        unitPrice = round2(lineTotal / q.quantity);
+      } else {
+        unitPrice = base;
+      }
+
+      var regular = strike != null ? strike : unitPrice;
+      var onSale = strike != null && unitPrice != null && strike > unitPrice;
+      var savings =
+        onSale && lineTotal != null
+          ? round2(regular * q.quantity - lineTotal)
+          : 0;
+
+      items.push({
+        name: fullName,
+        product: parts.product,
+        size: parts.size,
+        quantity: q.quantity,
+        quantity_unit: q.quantity_unit,
+        unit_price: unitPrice,
+        line_total: lineTotal,
+        regular_unit_price: regular,
+        on_sale: onSale,
+        savings: savings,
+        sold_by_weight: approx,
+        listed_unit_price: listed.price,
+        listed_unit: listed.unit,
+        category: guessCategory(fullName)
+      });
+    });
+
+    return items.length ? items : null;
+  }
+
+  // ---- fallback: parse rendered text --------------------------------------
+  // Used if Safeway ships a markup change that breaks the selectors above.
+  // Much coarser: name, quantity, line total only.
+  function extractFromText() {
+    var root = document.querySelector("article") || document.body;
+    var lines = clean(root.innerText || "").split(/(?=\b[A-Z])/);
+    var text = (root.innerText || "").split("\n").map(clean).filter(Boolean);
+    var items = [];
+    for (var i = 0; i < text.length; i++) {
+      if (/click to specify a quantity/i.test(text[i])) {
+        var qty = parseQty(text[i]);
+        var name = "";
+        for (var b = i - 1; b >= 0 && b > i - 8; b--) {
+          if (text[b] && !/^\$|per |\/ |^\d+$|original price/i.test(text[b])) {
+            name = text[b];
+            break;
+          }
+        }
+        var total = null;
+        for (var f = i + 1; f < text.length && f < i + 5; f++) {
+          var v = money(text[f]);
+          if (v != null && /^\$/.test(text[f])) { total = v; break; }
+        }
+        if (name) {
+          var p = splitSize(name);
+          items.push({
+            name: name, product: p.product, size: p.size,
+            quantity: qty.quantity, quantity_unit: qty.quantity_unit,
+            unit_price: total != null && qty.quantity ? round2(total / qty.quantity) : null,
+            line_total: total, regular_unit_price: null, on_sale: false, savings: 0,
+            sold_by_weight: false, listed_unit_price: null, listed_unit: "",
+            category: guessCategory(name)
+          });
+        }
+      }
+    }
+    return items.length ? items : null;
+  }
+
+  // ---- assemble ------------------------------------------------------------
+  var mode = "dom";
+  var items = extractFromDom();
+  if (!items) { items = extractFromText(); mode = "text-fallback"; }
+  if (!items) {
+    return {
+      ok: false,
+      error:
+        "No cart items found on this page. Open your cart (Safeway → Cart) and make sure the items have finished loading, then try again.",
+      url: location.href
+    };
+  }
+
+  var subtotal = round2(
+    items.reduce(function (s, it) { return s + (it.line_total || 0); }, 0)
+  );
+  var savings = round2(
+    items.reduce(function (s, it) { return s + (it.savings || 0); }, 0)
+  );
+  var units = round2(
+    items.reduce(function (s, it) { return s + (it.quantity || 0); }, 0)
+  );
+
+  return {
+    ok: true,
+    scraper_version: VERSION,
+    mode: mode,
+    store: location.hostname.replace(/^www\./, ""),
+    url: location.origin + location.pathname,
+    exported_at: new Date().toISOString(),
+    item_count: items.length,
+    total_units: units,
+    subtotal: subtotal,
+    estimated_savings: savings,
+    currency: "USD",
+    items: items
+  };
+})();

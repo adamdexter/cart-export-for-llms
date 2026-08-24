@@ -1,0 +1,191 @@
+# CLAUDE.md — project brief for a coding agent
+
+Read this before touching anything. It covers what the project is, the two
+non-obvious domain facts that most changes get wrong, and how to verify work
+without a browser.
+
+## What this is
+
+A Manifest V3 Chrome extension. On a grocery cart page it scrapes the line items
+and emits **Markdown**, **CSV**, or **JSON** shaped for pasting into an LLM chat
+or handing to another agent. Zero dependencies, zero build step, zero network
+calls — the whole thing is four source files and some PNGs.
+
+Status: **v1.0.0, working and tested.** Built and validated against a live
+28-item Safeway cart on 2026-08-24.
+
+## Layout
+
+```
+manifest.json     MV3. permissions: activeTab, scripting, downloads.
+scraper.js        Injected into the cart tab. One IIFE; its completion value is
+                  the payload chrome.scripting.executeScript returns.
+popup.html        UI shell. No inline <script> — MV3 CSP forbids it.
+popup.js          Popup controller + the three formatters (toCsv/toMarkdown/toJson).
+icons/            16/32/48/128 PNGs, generated, no source file.
+tests/            Node test suite, no deps. `npm test`.
+tests/fixtures/   Real captured cart DOM text. See "Fixtures" below.
+```
+
+Data flow: popup opens → `chrome.tabs.query` gets the active tab → host is
+checked against a guard regex → `chrome.scripting.executeScript({files:["scraper.js"]})`
+→ scraper returns a payload object → popup formats it → clipboard or download.
+
+There is no background service worker and no content script in the manifest.
+Injection happens on click, which is why `activeTab` suffices.
+
+## The two facts that matter most
+
+Both are store-side quirks. Both look like bugs in our code if you don't know
+them, and "fixing" either one will silently corrupt every export. There are
+regression tests for both in `tests/scraper.test.js` under INVARIANT 1 and 2 —
+if you find yourself editing those tests, stop and re-read this section.
+
+**1. "per OUNCE" is usually the package price, not a unit rate.**
+Safeway renders `($5.99 / OUNCE)` on a 13.4 oz box of waffles that costs $5.99
+in total. It is not $5.99 an ounce. We keep the raw string in
+`listed_unit_price`/`listed_unit` for traceability but never compute from it.
+`unit_price` is derived from `line_total / quantity`, because the line total is
+the one number the page always renders correctly.
+
+Exception: for genuinely weight-priced items (`quantity_unit === "lb"`), the
+listed rate *is* real, and we use it.
+
+**2. `.guest-cart-basePrice` holds the ORIGINAL price on quantity-1 sale items.**
+On the orange marmalade — $6.99 on sale, $8.49 regular — that element reads
+`8.49 ea`. On a quantity-2 item it reads the current unit price instead. It is
+inconsistent, so we do not trust it as a price source at all. The regular price
+comes from the struck-through `<s>` element; the current price comes from the
+line total. Reading `basePrice` directly overstates what the user is paying.
+
+A third, smaller trap: `savings` must only be computed for items that actually
+have a strikethrough. An earlier version subtracted a per-pound regular rate
+from a per-package line total and produced *negative* savings on the 1.25 lb
+chicken thighs. `savings` is asserted `>= 0` for every item in the test suite.
+
+## Selectors
+
+Validated against `safeway.com/erums/cart`, 2026-08-24. All Albertsons-platform
+sites (Vons, Jewel-Osco, ACME, Shaw's, Randalls, Tom Thumb, Star Market,
+Pavilions, Albertsons) run the same Angular app and the same markup.
+
+| Selector | Holds | Example |
+| --- | --- | --- |
+| `app-cart-item` | one node per line item | — |
+| `a.product-name` | full title incl. size | `Kodiak … Waffles Box - 13.4 Oz` |
+| `.valign.form-control` | quantity + boilerplate | `2 - click to specify a quantity` |
+| `.small.text-muted` | listed unit price, twice | `($5.99 per OUNCE)($5.99 / OUNCE)` |
+| `b.guest-cart-item-totalPrice` | line total | `$11.98` |
+| `span.guest-cart-basePrice` | see trap 2 above | `$5.99 ea` |
+| `.price-div s` | struck regular price | `$6.99 ea` |
+| `.price-div small.d-block` | weight flag | `approx` / `approx*` |
+
+`.cart-item-border` is tried as a fallback container. Below that is a text
+parser that reads `innerText`; it only recovers name, quantity, and line total,
+and the popup warns the user when it runs (`mode === "text-fallback"`).
+
+### Re-deriving selectors after a Safeway redesign
+
+Open a cart page in DevTools and run:
+
+```js
+// find the repeating item container
+const counts = {};
+document.querySelectorAll('*').forEach(el => {
+  const c = typeof el.className === 'string' ? el.className : '';
+  c.split(/\s+/).filter(Boolean).forEach(n => counts[n] = (counts[n]||0)+1);
+});
+Object.entries(counts).filter(([,v]) => v >= 10 && v <= 60).sort((a,b)=>b[1]-a[1]).slice(0,25);
+
+// then dump one item's structure
+function dump(root, d=0, out=[]) {
+  for (const el of root.children) {
+    const cls = (typeof el.className==='string'?el.className:'').trim();
+    const txt = [...el.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent.trim()).join(' ');
+    out.push('  '.repeat(d) + el.tagName.toLowerCase() + (cls?'.'+cls.split(/\s+/).join('.'):'') + (txt?'  «'+txt+'»':''));
+    if (d < 7) dump(el, d+1, out);
+  }
+  return out;
+}
+console.log(dump(document.querySelector('app-cart-item')).join('\n'));
+```
+
+Then update the table above, the selector list in `scraper.js`'s header comment,
+and capture a fresh fixture (below).
+
+## Testing
+
+```bash
+npm test          # all suites
+node tests/scraper.test.js   # one suite
+```
+
+275 assertions across four suites, no dependencies, no browser:
+
+- `scraper.test.js` — runs the **shipped** `scraper.js` in a `vm` against a fake
+  DOM built from a real captured cart. Asserts the subtotal reconciles to
+  $174.25, both invariants above, weight handling, name/size splitting, graceful
+  failure on an empty page, and the legacy-selector fallback.
+- `categories.test.js` — `eval`s the **shipped** category rules so the test can
+  never drift from source. Covers every real product name plus the plural-stem
+  and ambiguous-word traps.
+- `formatters.test.js` — CSV round-trips through a real parser (commas, quotes),
+  Markdown tables keep a constant cell count with escaped pipes, JSON parses.
+- `manifest.test.js` — referenced files exist, no over-broad permissions, no
+  inline script, scraper `VERSION` matches `manifest.version`, and the popup's
+  host guard covers every declared host permission.
+
+Tests read the real source files rather than copies. If you move a function,
+`tests/harness.js`'s `extract()` markers may need updating — it throws a clear
+message telling you so rather than silently passing.
+
+### Fixtures
+
+`tests/fixtures/safeway-cart-2026-08-24.json` is raw `textContent` captured from
+a real cart, one array per item in `selectors` order, with the expected totals
+and categories alongside. To capture a new one, run the snippet in the fixture's
+`_comment` against a live cart.
+
+Fixtures are real user cart data. Keep them to grocery items — do not commit a
+capture containing an address, order number, or payment detail.
+
+## Conventions
+
+- **ES5-flavored, no transpiler.** `var`, function declarations, no optional
+  chaining in `scraper.js` — it runs in whatever the page's Chrome is.
+  `popup.js` and tests may use modern syntax; the tests already do.
+- **No dependencies.** Not in the extension, not in the test suite. If a change
+  seems to need one, it probably doesn't.
+- **No network calls, ever.** This is the main privacy claim in the README. Do
+  not add analytics, error reporting, or a remote config fetch.
+- Bump `manifest.version` **and** `VERSION` in `scraper.js` together —
+  `manifest.test.js` enforces it.
+- Run `npm run package` to build the loadable zip.
+
+## Known gaps / roadmap
+
+Roughly in order of value:
+
+1. **Aisle/department from the store, not guessed.** `category` is a keyword
+   heuristic and says so in every export. The cart page may expose a real
+   department in an API response worth checking — see the network tab on load.
+2. **Promotions are partly dropped.** Item-level offers ("FreshPass 5% OFF",
+   "$7.69 Each Details") render in the cart but aren't captured. The savings
+   math works off the strikethrough, so totals are right, but the *reason* is
+   lost.
+3. **Order history export.** The same account has past orders; exporting one as
+   a "what I usually buy" file is the obvious follow-on feature.
+4. **Cart subtotal cross-check.** We sum line totals rather than reading the
+   store's own subtotal element. Reading both and warning on a mismatch would
+   catch a scraper regression at runtime instead of in review.
+5. **Other chains.** Kroger, Instacart, and Amazon Fresh all have different
+   markup. If adding one, keep `scraper.js` generic and move selectors into a
+   per-store table keyed by hostname.
+6. **Firefox.** MV3 support differs; `chrome.*` would need an `browser.*` shim.
+
+## Non-goals
+
+- Modifying the cart. This extension reads; it never adds, removes, or checks
+  out. Keep it that way — it's why `activeTab` is the only host access needed.
+- Publishing to the Chrome Web Store. It loads unpacked; that's the intended
+  distribution.
