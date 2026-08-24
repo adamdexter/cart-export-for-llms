@@ -11,7 +11,7 @@ and emits **JSON** (the default — LLMs parse it most reliably), **Markdown**, 
 **CSV**, shaped for pasting into an LLM chat or handing to another agent. Zero dependencies, zero build step, zero network
 calls — the whole thing is four source files and some PNGs.
 
-Status: **v1.0.0, working and tested.** Built and validated against a live
+Status: **v1.0.1, working and tested.** Built and validated against a live
 28-item Safeway cart on 2026-08-24.
 
 ## Layout
