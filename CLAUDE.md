@@ -162,6 +162,31 @@ capture containing an address, order number, or payment detail.
   `manifest.test.js` enforces it.
 - Run `npm run package` to build the loadable zip.
 
+## Publishing this as a repo
+
+The folder is already a git repo with one commit on `main`. It has never been
+pushed anywhere — there is no remote configured. To create one:
+
+```bash
+gh repo create cart-export-for-llms --private --source=. --remote=origin --push
+```
+
+Swap `--private` for `--public` deliberately, not by default: the fixture in
+`tests/fixtures/` is a capture of a real person's grocery cart. It contains only
+product names and prices — no address, order number, or payment detail — but it
+is still personal shopping data, so confirm with the owner before making the
+repo public.
+
+If `gh` isn't set up, create the repo in the GitHub UI and then:
+
+```bash
+git remote add origin git@github.com:<user>/cart-export-for-llms.git
+git push -u origin main
+```
+
+Suggested repo description: *Chrome extension that exports a Safeway cart as
+Markdown, CSV, or JSON for handing to an LLM agent.*
+
 ## Known gaps / roadmap
 
 Roughly in order of value:
