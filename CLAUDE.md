@@ -13,17 +13,19 @@ shaped for pasting into an LLM chat or handing to another agent. Zero
 dependencies, zero build step, zero network calls — the whole thing is four
 source files and some PNGs.
 
-Status: **v1.2.0, working and tested.** Validated against a live 28-item
+Status: **v1.2.1, working and tested.** Validated against a live 28-item
 Safeway cart, a live Amazon cart, and two live Amazon product pages, all on
 2026-08-24. `scraper.js` dispatches on hostname; selectors live per-store
 inside it.
 
-### Why the Send-to-chat buttons copy-then-open (decided 2026-08-24)
+### Send-to-chat buttons: tried in v1.2.0, removed in v1.2.1
 
-The popup's "Send to Claude" / "Send to ChatGPT" buttons copy the export and
-open the chat's new-conversation page; the user pastes with one keystroke.
-Platform facts behind that design — verified, don't re-litigate without
-re-checking them:
+"Send to Claude" / "Send to ChatGPT" buttons (copy the export, then open the
+chat's new-conversation page) shipped in v1.2.0 and were removed at the
+owner's request in v1.2.1 — they didn't work reliably in practice and weren't
+worth debugging. Copy + paste and Download + drag cover the same need. If
+this feature is ever revisited, these platform facts were verified on
+2026-08-24 — don't re-litigate without re-checking them:
 
 - claude.ai (web) has **no URL-prefill parameter**. The official
   `claude://claude.ai/new?q=` deep link prefills but requires the Claude
