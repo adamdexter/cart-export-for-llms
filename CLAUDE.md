@@ -13,10 +13,30 @@ shaped for pasting into an LLM chat or handing to another agent. Zero
 dependencies, zero build step, zero network calls — the whole thing is four
 source files and some PNGs.
 
-Status: **v1.1.0, working and tested.** Validated against a live 28-item
+Status: **v1.2.0, working and tested.** Validated against a live 28-item
 Safeway cart, a live Amazon cart, and two live Amazon product pages, all on
 2026-08-24. `scraper.js` dispatches on hostname; selectors live per-store
 inside it.
+
+### Why the Send-to-chat buttons copy-then-open (decided 2026-08-24)
+
+The popup's "Send to Claude" / "Send to ChatGPT" buttons copy the export and
+open the chat's new-conversation page; the user pastes with one keystroke.
+Platform facts behind that design — verified, don't re-litigate without
+re-checking them:
+
+- claude.ai (web) has **no URL-prefill parameter**. The official
+  `claude://claude.ai/new?q=` deep link prefills but requires the Claude
+  Desktop app and truncates ~14K chars.
+- chatgpt.com supports `?q=` but a full cart JSON exceeds practical URL limits.
+- Extensions **cannot put a file on the clipboard** (async clipboard API:
+  text/plain, text/html, image/png only), so "copy as file" is impossible.
+- Both chat apps auto-convert long pastes into an attachment chip, so a pasted
+  cart doesn't flood the composer. The guaranteed-file path is Download + drag
+  the file into the chat, and the popup's download status says so.
+- Do not "fix" this by injecting into claude.ai/chatgpt.com — that would need
+  their host permissions and DOM automation of third-party apps, both against
+  this project's minimal-permissions stance.
 
 ## Layout
 

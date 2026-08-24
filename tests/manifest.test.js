@@ -40,6 +40,13 @@ H.check("popup.html has no inline <script> body",
   !/<script(?![^>]*\bsrc=)[^>]*>[\s\S]*?\S[\s\S]*?<\/script>/i.test(html));
 H.check("popup.html loads popup.js externally", /<script src="popup\.js">/.test(html));
 
+// Send-to-chat buttons: the popup shell and controller must stay wired.
+H.check("popup.html has send-claude button", /id="send-claude"/.test(html));
+H.check("popup.html has send-chatgpt button", /id="send-chatgpt"/.test(html));
+const pjs = H.read("popup.js");
+H.check("popup.js opens claude.ai/new", pjs.indexOf("https://claude.ai/new") > -1);
+H.check("popup.js opens chatgpt.com", pjs.indexOf("https://chatgpt.com/") > -1);
+
 // The host list in popup.js's guard must cover every manifest host.
 const guard = H.read("popup.js").match(/\(safeway\|[^)]+\)/);
 H.check("popup guard regex found", !!guard);

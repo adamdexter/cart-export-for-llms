@@ -40,7 +40,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "1.1.0";
+  var VERSION = "1.2.0";
 
   function clean(s) {
     return String(s == null ? "" : s).replace(/\s+/g, " ").trim();

@@ -41,6 +41,24 @@ numeric ("where did the $18.57 in savings come from?").
 notes" on, the file starts with `#` comment lines — pass `comment='#'` to
 `pandas.read_csv` or turn the notes off.
 
+## Hand the cart to Claude or ChatGPT
+
+The **Send to Claude** / **Send to ChatGPT** buttons copy the current export to your
+clipboard and open the chat in a new tab — land in the composer, press **⌘V**, send.
+That's the whole flow, and it's one keystroke more than a true one-click for reasons
+outside this extension's control: claude.ai has no URL parameter that prefills a chat
+(the `claude://` deep link that does is desktop-app-only and truncates ~14K chars), and
+ChatGPT's `?q=` URL parameter can't fit a full cart within URL length limits.
+
+The pasted cart won't muddy the composer: both Claude and ChatGPT automatically convert
+long pastes into an attachment chip ("pasted text") instead of inline text.
+
+**Want a guaranteed real file attachment?** Click **Download**, then drag the file from
+Chrome's download bubble (or your Downloads folder) straight into the chat. That is the
+one path that always arrives as a file — browsers do not let an extension put a *file*
+on the clipboard (the clipboard API only carries text, HTML, and PNG), so a
+"copy as file" button is not possible.
+
 ## Supported stores
 
 - All Albertsons-platform sites, which share the same cart app: Safeway, Albertsons, Vons,

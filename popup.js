@@ -163,6 +163,21 @@ $("copy").addEventListener("click", function () {
   );
 });
 
+// Hand the export to a chat: copy it, then open the chat's composer. Neither
+// service takes a full cart in a URL (claude.ai has no prefill param; ChatGPT's
+// ?q= is URL-length-bound), but both turn a long paste into an attachment chip,
+// so clipboard -> Cmd+V lands as a tidy attachment, not inline text.
+function sendTo(chatUrl) {
+  var text = render();
+  navigator.clipboard.writeText(text).then(
+    function () { chrome.tabs.create({ url: chatUrl }); },
+    function () { say("Copy failed — use the Copy button, then open the chat yourself.", true); }
+  );
+}
+
+$("send-claude").addEventListener("click", function () { sendTo("https://claude.ai/new"); });
+$("send-chatgpt").addEventListener("click", function () { sendTo("https://chatgpt.com/"); });
+
 $("download").addEventListener("click", function () {
   var text = render();
   var ext = format === "md" ? "md" : format;
@@ -175,7 +190,7 @@ $("download").addEventListener("click", function () {
     { url: url, filename: kind + cart.store.split(".")[0] + "-" + stamp + "." + ext, saveAs: false },
     function () {
       setTimeout(function () { URL.revokeObjectURL(url); }, 20000);
-      say("Saved to Downloads.");
+      say("Saved. Drag the file from Chrome's download bubble into your chat to attach it as a file.");
     }
   );
 });
@@ -214,6 +229,8 @@ chrome.tabs.query({ active: true, currentWindow: true }, function (tabs) {
       $("summary").innerHTML = s;
       $("copy").disabled = false;
       $("download").disabled = false;
+      $("send-claude").disabled = false;
+      $("send-chatgpt").disabled = false;
       refresh();
     }
   );
