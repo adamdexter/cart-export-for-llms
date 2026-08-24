@@ -15,7 +15,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "1.0.0";
+  var VERSION = "1.0.1";
 
   function clean(s) {
     return String(s == null ? "" : s).replace(/\s+/g, " ").trim();

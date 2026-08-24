@@ -1,8 +1,10 @@
 /* Cart Export for LLMs — popup controller. */
 "use strict";
 
+// JSON is the default: it is the format LLMs parse most reliably (numbers stay
+// numbers, quantity/unit stay separate fields, and no columns are dropped).
 var cart = null;
-var format = "md";
+var format = "json";
 
 var $ = function (id) { return document.getElementById(id); };
 
@@ -15,7 +17,8 @@ var NOTES = [
   "Prices and availability were captured at export time and may change.",
   'Rows with sold_by_weight = yes are priced by actual weight at fulfillment, so their totals are estimates.',
   "listed_unit_price/listed_unit are copied verbatim from the store page. The store labels package prices as \"per OUNCE\" on many packaged goods, so treat listed_unit as unreliable and prefer unit_price.",
-  "category is a heuristic guess made by the exporter, not store data."
+  "category is a heuristic guess made by the exporter, not store data.",
+  "unit_price is derived from line_total / quantity and rounded to the cent, so quantity * unit_price may differ from line_total by a cent. line_total is the authoritative number."
 ];
 
 var COLUMNS = [

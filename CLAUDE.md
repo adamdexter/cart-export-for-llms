@@ -7,8 +7,8 @@ without a browser.
 ## What this is
 
 A Manifest V3 Chrome extension. On a grocery cart page it scrapes the line items
-and emits **Markdown**, **CSV**, or **JSON** shaped for pasting into an LLM chat
-or handing to another agent. Zero dependencies, zero build step, zero network
+and emits **JSON** (the default — LLMs parse it most reliably), **Markdown**, or
+**CSV**, shaped for pasting into an LLM chat or handing to another agent. Zero dependencies, zero build step, zero network
 calls — the whole thing is four source files and some PNGs.
 
 Status: **v1.0.0, working and tested.** Built and validated against a live
@@ -162,30 +162,15 @@ capture containing an address, order number, or payment detail.
   `manifest.test.js` enforces it.
 - Run `npm run package` to build the loadable zip.
 
-## Publishing this as a repo
+## The repo
 
-The folder is already a git repo with one commit on `main`. It has never been
-pushed anywhere — there is no remote configured. To create one:
+Published at `github.com/adamdexter/cart-export-for-llms` (public, remote
+`origin`) on 2026-08-24, with the owner's explicit OK on visibility.
 
-```bash
-gh repo create cart-export-for-llms --private --source=. --remote=origin --push
-```
-
-Swap `--private` for `--public` deliberately, not by default: the fixture in
-`tests/fixtures/` is a capture of a real person's grocery cart. It contains only
-product names and prices — no address, order number, or payment detail — but it
-is still personal shopping data, so confirm with the owner before making the
-repo public.
-
-If `gh` isn't set up, create the repo in the GitHub UI and then:
-
-```bash
-git remote add origin git@github.com:<user>/cart-export-for-llms.git
-git push -u origin main
-```
-
-Suggested repo description: *Chrome extension that exports a Safeway cart as
-Markdown, CSV, or JSON for handing to an LLM agent.*
+A note on the fixture before adding anything to `tests/fixtures/`: it is a
+capture of a real person's grocery cart. It contains only product names and
+prices — no address, order number, or payment detail — and any new capture must
+stay that clean, because this repo is public.
 
 ## Known gaps / roadmap
 

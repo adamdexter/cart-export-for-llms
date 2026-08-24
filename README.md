@@ -1,6 +1,6 @@
 # Cart Export for LLMs
 
-Exports a Safeway (or Albertsons-family) shopping cart as **Markdown**, **CSV**, or **JSON**,
+Exports a Safeway (or Albertsons-family) shopping cart as **JSON**, **Markdown**, or **CSV**,
 shaped for pasting into Claude or handing to another agent.
 
 ## Install (unpacked)
@@ -16,8 +16,29 @@ shaped for pasting into Claude or handing to another agent.
 2. Click the extension icon
 3. Pick a format, then **Copy** (straight to clipboard) or **Download**
 
-Markdown is the best default for pasting into a chat: it groups items by category
-and puts the subtotal up top. Use JSON for agent-to-agent handoff, CSV for spreadsheets.
+### Which format?
+
+**JSON is the default and the right choice whenever the recipient is an LLM or
+agent** — whether you're pasting into a chat or handing off programmatically.
+Asked to compare the three outputs, Claude picked JSON, for concrete reasons:
+
+- Numbers stay numbers — no `$` to strip, real `true`/`false` instead of `yes`/`no`.
+- `quantity` and `quantity_unit` stay separate fields, where the Markdown table
+  mixes "0.5 lb", "1 lb", and "3" in one column.
+- It is the only format with `product` split out from `name`, which matters for
+  matching items across exports.
+- It carries every field — the Markdown table drops `regular_unit_price` and
+  `savings`, so per-item sale math is impossible from it alone.
+- Metadata (subtotal, savings, export time) is machine-readable rather than
+  trapped in comment lines.
+
+**Markdown** is the best of the three for a *human* to read: grouped by category,
+subtotal up top. Fine for "what's in my cart?" — but send JSON for anything
+numeric ("where did the $18.57 in savings come from?").
+
+**CSV** is for spreadsheets. It has all the columns, but note that with "Include
+notes" on, the file starts with `#` comment lines — pass `comment='#'` to
+`pandas.read_csv` or turn the notes off.
 
 ## Supported stores
 
@@ -30,7 +51,7 @@ Jewel-Osco, ACME, Shaw's, Randalls, Tom Thumb, Star Market, Pavilions.
 | --- | --- |
 | `product`, `size` | Split from the store's single title string |
 | `quantity`, `quantity_unit` | `count` or `lb` |
-| `unit_price` | Derived from the line total — the one number the store always renders correctly |
+| `unit_price` | Derived from the line total — the one number the store always renders correctly. Rounded to the cent, so `quantity × unit_price` can differ from `line_total` by a cent; `line_total` is authoritative |
 | `line_total` | As shown |
 | `regular_unit_price`, `on_sale`, `savings` | From the struck-through price, when present |
 | `sold_by_weight` | `yes` = priced at actual weight, so the total is an estimate |
