@@ -1,8 +1,8 @@
 # Cart Export for LLMs
 
-Exports a Safeway (or Albertsons-family) shopping cart, an Amazon cart, or a single
-Amazon product page as **JSON**, **Markdown**, or **CSV**, shaped for pasting into
-Claude or handing to another agent.
+Exports a Safeway (or Albertsons-family) shopping cart or past order, an Amazon
+cart, or a single Amazon product page as **JSON**, **Markdown**, or **CSV**, shaped
+for pasting into Claude or handing to another agent.
 
 ## Install (unpacked)
 
@@ -56,7 +56,10 @@ on the clipboard (the clipboard API only carries text, HTML, and PNG), so a
 ## Supported stores
 
 - All Albertsons-platform sites, which share the same cart app: Safeway, Albertsons, Vons,
-  Jewel-Osco, ACME, Shaw's, Randalls, Tom Thumb, Star Market, Pavilions.
+  Jewel-Osco, ACME, Shaw's, Randalls, Tom Thumb, Star Market, Pavilions. Both the cart
+  and a past order's receipt (Purchase history → an order → *Your order* /
+  `/order-account/orders/<id>/item-details`) — the order export is a ready-made
+  "what I usually buy" file for an agent.
 - Amazon: the cart page (`amazon.com/gp/cart/view.html`) and any product page. On a
   product page the export is a single-item "cart" for the open product — handy for
   handing one listing to an agent for comparison or a price check.

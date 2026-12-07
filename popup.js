@@ -51,7 +51,9 @@ function toCsv(c, withNotes) {
 
 function toMarkdown(c, withNotes) {
   var out = [];
-  out.push("# " + (c.page_type === "product" ? "Product" : "Cart") + " — " + c.store);
+  var title = c.page_type === "product" ? "Product"
+            : c.page_type === "order" ? "Order (purchased)" : "Cart";
+  out.push("# " + title + " — " + c.store);
   out.push("");
   out.push("- **Exported:** " + new Date(c.exported_at).toLocaleString());
   out.push("- **Line items:** " + c.item_count + " (" + c.total_units + " total units)");
@@ -169,7 +171,8 @@ $("download").addEventListener("click", function () {
   var mime = format === "json" ? "application/json"
            : format === "csv" ? "text/csv" : "text/markdown";
   var stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
-  var kind = cart.page_type === "product" ? "product-" : "cart-";
+  var kind = cart.page_type === "product" ? "product-"
+           : cart.page_type === "order" ? "order-" : "cart-";
   var url = URL.createObjectURL(new Blob([text], { type: mime + ";charset=utf-8" }));
   chrome.downloads.download(
     { url: url, filename: kind + cart.store.split(".")[0] + "-" + stamp + "." + ext, saveAs: false },
@@ -184,7 +187,7 @@ $("download").addEventListener("click", function () {
 chrome.tabs.query({ active: true, currentWindow: true }, function (tabs) {
   var tab = tabs[0];
   if (!tab || !/^https:\/\/www\.(safeway|albertsons|vons|jewelosco|acmemarkets|shaws|randalls|tomthumb|starmarket|pavilions|amazon)\.com\//.test(tab.url || "")) {
-    $("summary").textContent = "Open your cart (or an Amazon product page) first, then click this button again.";
+    $("summary").textContent = "Open your cart, a past order's item details, or an Amazon product page first, then click this button again.";
     say("Not a supported store page.", true);
     return;
   }

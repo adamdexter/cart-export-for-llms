@@ -13,6 +13,23 @@
  *   .price-div s                     "$6.99 ea" struck-through regular price
  *   .price-div small.d-block         "approx" / "approx*"  sold by weight
  *
+ * Albertsons order-details notes (validated against
+ * safeway.com/order-account/orders/<id>/item-details, Dec 2026). A different
+ * app from the cart (React, CSS-module class hashes), so selectors match on
+ * the stable class prefix, not the build hash:
+ *   [class*="subItem_subItemContent"]  one node per line item (stay in the
+ *                                      DOM even when the "Shopped" accordion
+ *                                      is collapsed)
+ *   .col-8 (inside the item)           full title incl. size
+ *   [class*="subItem_price"]           LINE TOTAL — qty-aware, unlike the
+ *                                      cart page. Sums exactly to the page's
+ *                                      own Estimated Subtotal.
+ *   [class*="subItem_strikePrice"]     regular price for the WHOLE LINE
+ *                                      (e.g. "$9.78" on a qty-2 row); absent
+ *                                      when not on sale. strike - price sums
+ *                                      exactly to the page's Estimated Savings.
+ *   [class*="subItem_subItemQty"]      "Qty: 2", or "0.56 lb" for weighted
+ *
  * Amazon cart notes (validated against amazon.com/gp/cart/view.html, Aug 2026):
  *   div[data-itemtype="active"]      one node per ACTIVE line item; saved-for-
  *                                    later items are data-itemtype="saved" and
@@ -40,7 +57,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "1.2.1";
+  var VERSION = "1.3.0";
 
   function clean(s) {
     return String(s == null ? "" : s).replace(/\s+/g, " ").trim();
@@ -176,6 +193,61 @@
         sold_by_weight: approx,
         listed_unit_price: listed.price,
         listed_unit: listed.unit,
+        category: guessCategory(fullName)
+      });
+    });
+
+    return items.length ? items : null;
+  }
+
+  // ---- Albertsons order details (receipt) ----------------------------------
+  // /order-account/orders/<id>/item-details — a past order, not the cart.
+  // Different app, different price semantics: [class*="subItem_price"] is the
+  // LINE TOTAL (a qty-2 row shows $6.98, i.e. 2 x $3.49) and the strikethrough
+  // is the regular price for the whole line ($9.78 on that same row). Both
+  // were reconciled against the page's own Order Summary (Estimated Subtotal
+  // and Estimated Savings matched to the cent on a live 25-item order).
+  function extractOrderDetails() {
+    var nodes = document.querySelectorAll('[class*="subItem_subItemContent"]');
+    if (!nodes.length) return null;
+
+    var items = [];
+    Array.prototype.forEach.call(nodes, function (el) {
+      var g = function (sel) {
+        var n = el.querySelector(sel);
+        return n ? clean(n.textContent) : "";
+      };
+
+      var fullName = g(".col-8");
+      if (!fullName) return;
+
+      var q = parseQty(g('[class*="subItem_subItemQty"]')); // "Qty: 2" | "0.56 lb"
+      var lineTotal = money(g('[class*="subItem_price"]'));
+      var strike = money(g('[class*="subItem_strikePrice"]')); // regular LINE total
+      var parts = splitSize(fullName);
+
+      var unitPrice =
+        lineTotal != null && q.quantity > 0 ? round2(lineTotal / q.quantity) : lineTotal;
+      var regular =
+        strike != null && q.quantity > 0 ? round2(strike / q.quantity) : unitPrice;
+      var onSale = strike != null && lineTotal != null && strike > lineTotal;
+      var savings = onSale ? round2(strike - lineTotal) : 0;
+
+      items.push({
+        name: fullName,
+        product: parts.product,
+        size: parts.size,
+        asin: null,
+        quantity: q.quantity,
+        quantity_unit: q.quantity_unit,
+        unit_price: unitPrice,
+        line_total: lineTotal,
+        regular_unit_price: regular,
+        on_sale: onSale,
+        savings: savings,
+        sold_by_weight: q.quantity_unit !== "count",
+        listed_unit_price: null,
+        listed_unit: "",
         category: guessCategory(fullName)
       });
     });
@@ -352,13 +424,17 @@
     }
   } else {
     items = extractFromDom();
+    if (!items) {
+      items = extractOrderDetails();
+      if (items) pageType = "order";
+    }
     if (!items) { items = extractFromText(); mode = "text-fallback"; }
   }
   if (!items) {
     return {
       ok: false,
       error:
-        "No cart items found on this page. Open your cart (or an Amazon product page) and make sure it has finished loading, then try again.",
+        "No cart items found on this page. Open your cart, a past order's item details, or an Amazon product page and make sure it has finished loading, then try again.",
       url: location.href
     };
   }

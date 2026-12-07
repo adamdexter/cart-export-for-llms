@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Cart Export for LLMs",
-  "version": "1.2.1",
-  "description": "Export your cart (Safeway & Albertsons-family stores, Amazon) or an Amazon product page as JSON, Markdown, or CSV — formatted for pasting into Claude or another AI agent.",
+  "version": "1.3.0",
+  "description": "Export your cart or a past order (Safeway & Albertsons-family stores, Amazon) or an Amazon product page as JSON, Markdown, or CSV — formatted for pasting into Claude or another AI agent.",
   "permissions": ["activeTab", "scripting", "downloads"],
   "host_permissions": [
     "https://www.amazon.com/*",

@@ -13,10 +13,13 @@ shaped for pasting into an LLM chat or handing to another agent. Zero
 dependencies, zero build step, zero network calls — the whole thing is four
 source files and some PNGs.
 
-Status: **v1.2.1, working and tested.** Validated against a live 28-item
-Safeway cart, a live Amazon cart, and two live Amazon product pages, all on
-2026-08-24. `scraper.js` dispatches on hostname; selectors live per-store
-inside it.
+Status: **v1.3.0, working and tested.** Validated against a live 28-item
+Safeway cart, a live Amazon cart, and two live Amazon product pages on
+2026-08-24, and a live 25-item Safeway past-order page on 2026-12-07.
+`scraper.js` dispatches on hostname; selectors live per-store inside it.
+It also exports Safeway **past orders** (receipts): Purchase history → an
+order → `/order-account/orders/<id>/item-details`, exported with
+`page_type: "order"`.
 
 ### Send-to-chat buttons: tried in v1.2.0, removed in v1.2.1
 
@@ -102,6 +105,17 @@ chicken thighs. `savings` is asserted `>= 0` for every item in the test suite.
 
 Also: Amazon's own "Subtotal (3 items)" label counts *units*, not line items.
 
+**The Safeway order-details (receipt) page has one fact of its own**
+(regression-tested in `tests/order.test.js` under INVARIANT 3): **its price
+element is the LINE TOTAL, not a unit price** — the exact opposite trap from
+Amazon. A qty-2 row renders `$6.98` (2 × $3.49), and the strikethrough is the
+regular price for the whole line (`$9.78` on that same row). Verified on a
+live 25-item order: line totals summed exactly to the page's own Estimated
+Subtotal ($167.94) and strike − price summed exactly to its Estimated Savings
+($23.68). Treating the price as a unit price would double-count every
+multi-quantity row. Weighted items render quantity as `0.56 lb` instead of
+`Qty: N`, and the per-lb `unit_price` falls out of line_total / quantity.
+
 ## Selectors
 
 Validated against `safeway.com/erums/cart`, 2026-08-24. All Albertsons-platform
@@ -122,6 +136,28 @@ Pavilions, Albertsons) run the same Angular app and the same markup.
 `.cart-item-border` is tried as a fallback container. Below that is a text
 parser that reads `innerText`; it only recovers name, quantity, and line total,
 and the popup warns the user when it runs (`mode === "text-fallback"`).
+
+### Safeway order-details (receipt) selectors
+
+Validated against `safeway.com/order-account/orders/<id>/item-details`,
+2026-12-07. A **different app** from the cart (React/Next.js, not Angular),
+with CSS-module class hashes like `subItem_price__biVjK` — the hash suffix
+changes between builds, so match on the stable prefix with `[class*=...]`:
+
+| Selector | Holds | Example |
+| --- | --- | --- |
+| `[class*="subItem_subItemContent"]` | one node per line item | — |
+| `.col-8` (inside the item) | full title incl. size | `Brami Italian Protein Pasta Curly Macaroni 12 Oz` |
+| `[class*="subItem_price"]` | **LINE total** (see the order-page fact above) | `$6.98` on a qty-2 row |
+| `[class*="subItem_strikePrice"]` | regular price for the whole line; absent when not on sale | `$9.78` |
+| `[class*="subItem_subItemQty"]` | quantity | `Qty: 2` / `0.56 lb` |
+
+The item nodes stay in the DOM even while the "Shopped (N items)" accordion is
+collapsed, so the export works without the user expanding it. There is no
+listed-unit-price element on this page, so `listed_unit_price` is always null
+on order exports. The page also renders its own Order Summary (Items, savings
+breakdown, subtotal, taxes/fees, tip) — unused, but the subtotal and savings
+lines are the cross-check for any re-derived selectors.
 
 ### Amazon selectors
 
@@ -183,12 +219,17 @@ npm test          # all suites
 node tests/scraper.test.js   # one suite
 ```
 
-322 assertions across five suites, no dependencies, no browser:
+425 assertions across six suites, no dependencies, no browser:
 
 - `scraper.test.js` — runs the **shipped** `scraper.js` in a `vm` against a fake
   DOM built from a real captured cart. Asserts the subtotal reconciles to
   $174.25, both invariants above, weight handling, name/size splitting, graceful
   failure on an empty page, and the legacy-selector fallback.
+- `order.test.js` — same approach against a real captured Safeway past order.
+  Asserts INVARIANT 3 (price element is the line total), reconciliation of
+  subtotal and savings against the page's own Order Summary, `Qty: N` vs
+  `0.56 lb` quantity parsing, and that the cart extractor still wins on cart
+  pages.
 - `amazon.test.js` — same approach against a real captured Amazon cart and two
   product pages. Asserts unit-price × quantity math against the cart's own
   subtotal, saved-for-later exclusion, ASIN capture (attribute and URL
@@ -212,6 +253,10 @@ message telling you so rather than silently passing.
 a real cart, one array per item in `selectors` order, with the expected totals
 and categories alongside. To capture a new one, run the snippet in the fixture's
 `_comment` against a live cart.
+
+`tests/fixtures/safeway-order-2026-12-07.json` is the same for a past order's
+item-details page (order id redacted — never commit one). Its `_comment`
+holds the capture snippet.
 
 `tests/fixtures/amazon-2026-08-24.json` is the Amazon equivalent: per-item
 `data-*` attributes plus selector text for the cart, and selector text, input
@@ -255,8 +300,11 @@ Roughly in order of value:
    "$7.69 Each Details") render in the cart but aren't captured. The savings
    math works off the strikethrough, so totals are right, but the *reason* is
    lost.
-3. **Order history export.** The same account has past orders; exporting one as
-   a "what I usually buy" file is the obvious follow-on feature.
+3. ~~Order history export.~~ Landed in v1.3.0: a single past order's
+   item-details page exports with `page_type: "order"`. Still open: exporting
+   from the Purchase history *list* (multiple orders at once), and the order
+   date isn't captured (it renders on the order-details page, not the
+   item-details page we scrape).
 4. **Cart subtotal cross-check.** We sum line totals rather than reading the
    store's own subtotal element. Reading both and warning on a mismatch would
    catch a scraper regression at runtime instead of in review.

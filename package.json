@@ -1,6 +1,6 @@
 {
   "name": "cart-export-for-llms",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "private": true,
   "description": "Chrome extension that exports a Safeway/Albertsons cart as Markdown, CSV, or JSON for handing to an LLM agent.",
   "scripts": {

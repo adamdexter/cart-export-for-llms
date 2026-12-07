@@ -1,0 +1,44 @@
+{
+  "_comment": "Raw DOM text captured from a real safeway.com /order-account/orders/<id>/item-details page on 2026-12-07 (order id redacted — this repo is public). Each row is the textContent of the selectors listed in `selectors`, in order, read inside one [class*=\"subItem_subItemContent\"] node. Unlike the cart page, the price element here is the LINE TOTAL (qty-aware) and the strike element is the regular price for the whole line; both were reconciled to the cent against the page's own Order Summary: line totals summed to the Estimated Subtotal ($167.94) and strike-minus-price summed to the Estimated Savings ($23.68). Weighted items render the quantity as e.g. '0.56 lb' instead of 'Qty: N'. To capture a new one, run: JSON.stringify([...document.querySelectorAll('[class*=\"subItem_subItemContent\"]')].map(el => ['.col-8','[class*=\"subItem_price\"]','[class*=\"subItem_strikePrice\"]','[class*=\"subItem_subItemQty\"]'].map(s => { const n = el.querySelector(s); return n ? n.textContent.replace(/\\s+/g,' ').trim() : ''; })))",
+  "source": "https://www.safeway.com/order-account/orders/<id>/item-details",
+  "captured_at": "2026-12-07",
+  "selectors": [
+    ".col-8",
+    "[class*=\"subItem_price\"]",
+    "[class*=\"subItem_strikePrice\"]",
+    "[class*=\"subItem_subItemQty\"]"
+  ],
+  "expected": {
+    "item_count": 25,
+    "subtotal": 167.94,
+    "estimated_savings": 23.68,
+    "total_units": 42.11
+  },
+  "rows": [
+["Brami Italian Protein Pasta Curly Macaroni 12 Oz","$6.98","$9.78","Qty: 2"],
+["Signature Select 93% Lean 7% Fat Ground Turkey - 16 oz","$5.99","$7.99","Qty: 1"],
+["Kodiak Buttermilk & Vanilla Power Waffles Box - 13.4 Oz","$6.99","","Qty: 1"],
+["LaCroix Pamplemousse Grapefruit Sparkling Water - 8-12 Fl. Oz.","$4.00","$4.99","Qty: 1"],
+["LaCroix Lime Sparkling Water - 8-12 Fl. Oz.","$4.00","$4.99","Qty: 1"],
+["Signature SELECT/FARMS Broccoli Florets Family Pack - 24 Oz","$11.98","","Qty: 2"],
+["Red Bell Pepper","$1.25","$1.99","Qty: 1"],
+["Niman Ranch 90% Lean 10% Fat Ground Beef - 16 Oz","$15.99","","Qty: 1"],
+["Cal-Organic Farms Organic Lacinato Green Kale 1 Bunch","$3.49","","Qty: 1"],
+["Niman Ranch Ground 80% Lean Cab - 16 Oz","$14.99","","Qty: 1"],
+["Carrots","$0.83","","0.56 lb"],
+["Rao's Homemade Caramelized Onion Sauce - 24 Oz","$10.99","","Qty: 1"],
+["Think High Protein Bars Creamy Peanut Butter - 5 Count","$10.99","$12.99","Qty: 1"],
+["Green Beans","$1.64","","0.55 lb"],
+["Nellies Eggs Free Range Large Brown - 18 Count","$10.99","","Qty: 1"],
+["Lemon Large","$2.00","$2.58","Qty: 2"],
+["Brussels Sprouts Halved Microwavable - 16 Oz","$3.99","","Qty: 1"],
+["Tillamook Farmstyle Fine Cut Mexican Blend Shredded Cheese - 8 Oz","$4.99","$5.49","Qty: 1"],
+["Banana","$1.26","$1.50","Qty: 6"],
+["Birds Eye C&W Early Harvest Petite Peas Frozen Vegetables - 16 Oz","$5.98","$8.98","Qty: 2"],
+["S&W Low Sodium Black Beans - 15 Oz","$4.50","$7.47","Qty: 3"],
+["Lime","$1.50","$2.07","Qty: 3"],
+["Open Nature 93% Lean 7% Fat All Natural Grass Fed Ground Beef Angus - 16 oz","$13.29","$13.99","Qty: 1"],
+["Think High Protein Bars Chunky Peanut Butter - 5 Count","$10.99","$12.99","Qty: 1"],
+["FAGE Total 0% Milkfat Plain Greek Yogurt - 5.3 Oz","$8.34","$11.94","Qty: 6"]
+  ]
+}

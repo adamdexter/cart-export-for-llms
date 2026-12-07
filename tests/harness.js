@@ -61,10 +61,10 @@ function fakePage(fixture, opts) {
       body: { innerText: "" }
     },
     location: {
-      href: "https://www.safeway.com/erums/cart",
+      href: "https://www.safeway.com" + (opts.pathname || "/erums/cart"),
       hostname: "www.safeway.com",
       origin: "https://www.safeway.com",
-      pathname: "/erums/cart"
+      pathname: opts.pathname || "/erums/cart"
     }
   };
 }
