@@ -13,7 +13,9 @@ for pasting into Claude or handing to another agent.
 
 ## Use
 
-1. Go to your cart — e.g. `safeway.com/erums/cart` — and let it finish loading
+1. Go to your cart — e.g. `safeway.com/erums/cart` — or a past order's
+   receipt (Purchase history → an order → *Your order*) and let it finish
+   loading
 2. Click the extension icon
 3. Pick a format, then **Copy** (straight to clipboard) or **Download**
 
@@ -87,6 +89,10 @@ Safeway/Albertsons:
   but never used as a real unit rate — `unit_price` is computed from the line total.
 - **`basePrice` shows the *original* price on qty-1 sale items.** Reading it directly
   would overstate what you're paying, so it is deliberately not trusted.
+- **On past-order pages, the printed price is the *line total*, not a unit price.**
+  A quantity-2 row shows `$6.98` (2 × $3.49), and the struck-through price is the
+  regular price for the whole line. The export derives `unit_price` from it —
+  verified to the cent against the order's own subtotal and savings totals.
 
 Amazon:
 
@@ -100,7 +106,8 @@ Amazon:
 
 ## If a store changes their markup
 
-The scraper tries CSS selectors first (`app-cart-item` for Albertsons,
+The scraper tries CSS selectors first (`app-cart-item` for Albertsons carts,
+`[class*="subItem_subItemContent"]` for Albertsons order pages,
 `div[data-itemtype="active"]` for Amazon — all documented at the top of `scraper.js`).
 On Albertsons sites it then falls back to parsing rendered text; if the fallback runs,
 the popup says so and the export will be coarser — name, quantity, and line total only.
@@ -111,9 +118,12 @@ top of `scraper.js` in DevTools, and update the constants.
 ## Development
 
 ```bash
-npm test            # 322 assertions, 5 suites, no dependencies, no browser needed
+npm test            # 425 assertions, 6 suites, no dependencies, no browser needed
 npm run package     # build the loadable zip
 ```
+
+Version history is in **[CHANGELOG.md](CHANGELOG.md)**; the version is bumped in
+`manifest.json`, `scraper.js`, and `package.json` together (test-enforced).
 
 Working on this with a coding agent? Start it on **[CLAUDE.md](CLAUDE.md)** — it
 documents the architecture, the two Safeway pricing quirks that most changes get
@@ -126,5 +136,6 @@ wrong, how to re-derive selectors after a redesign, and the roadmap.
 - `popup.html` / `popup.js` — UI and the three formatters
 - `tests/` — Node test suite run against the real source files
 - `CLAUDE.md` — architecture and domain notes for contributors and coding agents
+- `CHANGELOG.md` — version history
 
 No data leaves your browser. There is no network call, no analytics, no background service worker.

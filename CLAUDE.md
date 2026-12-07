@@ -276,7 +276,8 @@ capture containing an address, order number, or payment detail.
 - **No network calls, ever.** This is the main privacy claim in the README. Do
   not add analytics, error reporting, or a remote config fetch.
 - Bump `manifest.version` **and** `VERSION` in `scraper.js` together —
-  `manifest.test.js` enforces it.
+  `manifest.test.js` enforces it. Bump `package.json` and add a `CHANGELOG.md`
+  entry at the same time.
 - Run `npm run package` to build the loadable zip.
 
 ## The repo
